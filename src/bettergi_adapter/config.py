@@ -423,7 +423,8 @@ class BetterGIConfig(ScriptEntry):
 
         UseAdmin: bool = Field(
             default_factory=lambda: True,
-            description="是否以管理员权限启动 BetterGI。默认提权（贴近旧行为）；若 MAS 平时以非管理员 运行、又不希望每次启动 BGI 都弹 UAC（无人值守任务尤其容易挂在授权上），可关闭。 MAS 自身已提权时，即使此处开启，也不会重复触发 UAC（子进程自动继承管理员令牌）。",
+            description="以管理员身份运行 MAS 时 BetterGI 也以管理员权限启动（子进程继承令牌）；MAS 未提权时以普通权限启动，并在调度日志提示。"
+            "不会单独用 runas 提权 BGI——提权后的 BGI 无法被 MAS 接管（OpenProcess 拒绝访问）或可靠终止。",
         )
 
     Run: RunFields = Field(default_factory=RunFields)

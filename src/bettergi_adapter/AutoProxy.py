@@ -527,6 +527,17 @@ class AutoProxyTask(AutoProxyWorker):
         self.script_root_path = script_root_path
         self.script_exe_path = self.script_root_path / _BGI_REL_EXE
 
+        # 提权启动的 BGI 无法被未提权的 MAS 接管（OpenProcess 拒绝访问）或可靠终止。
+        # 统一改为继承 MAS 权限；这里把「UseAdmin 开了但 MAS 没提权」讲清楚，避免用户
+        # 以为是插件没生效。
+        if self.script_config.Run.UseAdmin and not IS_ELEVATED:
+            message = (
+                "托管开启了「以管理员权限运行」，但 MAS 未提权：BetterGI 本次以普通权限启动。"
+                "如需管理员权限，请以管理员身份运行 MAS（提权后的 BGI 无法被普通权限的 MAS 接管）。"
+            )
+            logger.warning(message)
+            await self._push_dispatch_log(message)
+
         self.script_target_process_info = ProcessInfo(
             name=_BGI_TRACK_PROCESS_NAME,
             exe=str(self.script_exe_path),
@@ -1199,7 +1210,7 @@ class AutoProxyTask(AutoProxyWorker):
                 self.script_exe_path,
                 *self.bettergi_args,
                 target_process=self.script_target_process_info,
-                elevated=self.script_config.Run.UseAdmin and (not IS_ELEVATED),
+                elevated=self._launch_elevated(),
             )
 
             # 启动日志监控（文件日志）
@@ -1490,6 +1501,18 @@ class AutoProxyTask(AutoProxyWorker):
             or ""
         )
 
+    def _launch_elevated(self) -> bool:
+        """是否用 ``runas`` 提权启动 BetterGI（恒为 False）。
+
+        ``ProcessManager.open_process(elevated=True)`` 走 ShellExecute runas，启动后的
+        BGI 是高完整性进程：未提权的 MAS 既不能 ``OpenProcess`` 把它登记进任务 Job
+        （实测 ``(5, 'OpenProcess', '拒绝访问')``），也不能可靠终止它。唯一可行的做法是
+        让 BGI 继承 MAS 权限——MAS 以管理员运行时子进程自然也是管理员；MAS 未提权时
+        以普通权限启动，并在 ``prepare_account`` 提示用户。
+        """
+
+        return False
+
     async def _run_execution_layer(self) -> bool:
         """路径 B：用**一次** ``--startGroups <段名...>`` 按队列顺序跑完执行层，返回是否成功。
 
@@ -1611,7 +1634,7 @@ class AutoProxyTask(AutoProxyWorker):
                 "--startGroups",
                 *group_names,
                 target_process=self.script_target_process_info,
-                elevated=self.script_config.Run.UseAdmin and (not IS_ELEVATED),
+                elevated=self._launch_elevated(),
             )
             result["started"] = True
             await asyncio.sleep(1)
@@ -1903,7 +1926,7 @@ class AutoProxyTask(AutoProxyWorker):
                 "--startGroups",
                 account_switch.GROUP_NAME,
                 target_process=self.script_target_process_info,
-                elevated=self.script_config.Run.UseAdmin and (not IS_ELEVATED),
+                elevated=self._launch_elevated(),
             )
             # open_process 内部 search_process 已确认目标进程存在，之后退出才算失败
             switch_result["started"] = True
