@@ -438,6 +438,7 @@ def parse_execution_layer_report(log: str) -> list[dict] | None:
         MAS_STEP_FAIL: <uid> <名称> <原因>         运行期失败（该步跳过、继续后续步）
         MAS_STEP_RESIN_END: <uid> <名称> <原因>    树脂耗尽的预期停止（算正常收尾）
         MAS_STEP_MISSING_CONFIG: <uid> <名称> <原因> 必填项缺失，根本没进 BGI
+        MAS_STEP_SKIP_LIMIT: <uid> <名称> <原因>   累计领奖达上限，根本没进 BGI（按跳过展示）
         MAS_PLAN_DONE / MAS_PLAN_DONE_WITH_FAILURES <n> / MAS_PLAN_RESIN_END /
         MAS_PLAN_FAIL <原因>                       整条收尾（本函数不消费，成败由调用方判定）
 
@@ -596,6 +597,15 @@ def parse_execution_layer_report(log: str) -> list[dict] | None:
                 start(uid, name)
                 cur["issue"].append(detail or "缺少必填配置")
                 finalize(False)
+                cur = None
+            elif marker == "MAS_STEP_SKIP_LIMIT":
+                # 累计领奖达上限：预期跳过，不是失败；按“跳过”进分步表，通知里能看出原因
+                start(uid, name)
+                reason = detail or "已达累计成功领奖上限"
+                cur["issue"].append(reason)
+                cur["skipped"] = True
+                cur["skip_text"] = reason
+                finalize(True)
                 cur = None
             continue
 

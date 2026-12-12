@@ -136,6 +136,23 @@ async def test_apply_boss_claim_limits_warns_without_execution_layer():
     worker._push_dispatch_log.assert_awaited_once()
 
 
+def test_skip_limit_marker_is_reported_as_skipped():
+    from bettergi_adapter.tools.one_dragon_report import parse_execution_layer_report
+    from bettergi_adapter.tools.push_log import steps_to_push_log
+
+    log = "MAS_STEP_SKIP_LIMIT: uid 自动首领讨伐 已达累计成功领奖上限\nMAS_PLAN_DONE\n"
+    steps = parse_execution_layer_report(log)
+    assert steps is not None and len(steps) == 1
+    step = steps[0]
+    assert step["task"] == "自动首领讨伐"
+    assert step["ok"] is True
+    assert step.get("skipped") is True
+    assert "上限" in step["issue_text"]
+    assert steps_to_push_log(steps)[0][1] == (
+        "⏭ 跳过: 自动首领讨伐（已达累计成功领奖上限）"
+    )
+
+
 async def test_record_boss_claims_increments_once():
     worker = object.__new__(AutoProxyTask)
     worker._boss_claims_recorded = False
