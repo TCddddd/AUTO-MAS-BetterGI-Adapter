@@ -460,6 +460,11 @@ JS 测试（`tests/one_dragon.test.mjs`）：
 P0 已覆盖默认运行方式（`UseExecutionLayer=True`），建议先合 P0 验证真实日志计数，再决定 P1 是否改用
 BGI 字段读数（两条路线不要同时启用）。
 
+> **范围调整（2026-12-12）**：前端在队列包含战斗组时会把 `OneDragon.UseExecutionLayer` 强制写为
+> `true`（`frontend/src/features/user/useDragonQueue.ts:217`），因此正常 UI 下不会出现「非执行层槽位跑首领」。
+> P1 的 seed/readback 只对“手工改配置”的极少数场景有意义，暂不实施；P2 的 `MAS_STEP_SKIP_LIMIT`
+> 进分步表已随 P0 一并完成（通知显示「⏭ 跳过: 自动首领讨伐（已达累计成功领奖上限）」）。
+
 ### 4.10 备选方案与取舍
 
 | 方案 | 优点 | 缺点 | 结论 |

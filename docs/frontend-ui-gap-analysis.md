@@ -156,7 +156,7 @@
 | 读竞态 | `readVersion / editVersion / userId / uid / key` 五重校验 | ✅ 已补 `readVersion + editVersion + instance`：编辑过就不覆盖，且跳过仍脏的来源 |
 | 按需请求 | 只在组里有 `source:'globalDomain'/'globalStygian'` 字段时才发对应请求；只有 `weekly-table` 才拉秘境目录 | `sources` 已按字段推导（等价 ✅） |
 
-**字段覆盖本身是完整的**：`BUILTIN_GROUP_SETTING_SECTIONS` 逐字节同上游，7 个有 schema 的内置组（合成树脂 2 项 / 幽境危战 10 / 地脉花 6+1+4+8×5 / 秘境 3+6+1+8×5 / 首领 7+5 / 每日奖励 2 / 尘歌壶 2）字段、类型、选项、`masterKey` 联动、`invert` 双开关全部一致；「领取邮件」两边都是空态。**缺的只是"怎么把这些字段画出来"。**
+**字段覆盖本身是完整的**：`BUILTIN_GROUP_SETTING_SECTIONS` 逐字节同上游，7 个有 schema 的内置组（合成树脂 2 项 / 幽境危战 10 / 地脉花 6+1+4+8×5 / 秘境 3+6+1+8×5 / 首领 7+5 / 每日奖励 2 / 尘歌壶 2）字段、类型、选项、`masterKey` 联动、`invert` 双开关全部一致；「领取邮件」两边都是空态。**缺的只是"怎么把这些字段画出来"。**（注：相对原生 BetterGI 0.68.0，首领「累计成功领奖上限 / 当前已累计 / 清空累计」不在该 schema 的 7+5 里，已在 [boss-claim-limit-analysis.md](boss-claim-limit-analysis.md) 中补齐。）
 
 #### 2.2.5 项目编辑器（`ProjectEditor` 519 vs 1,049 + 130）
 
