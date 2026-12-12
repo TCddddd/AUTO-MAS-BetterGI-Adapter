@@ -464,5 +464,11 @@
   "plugins.bettergi_adapter.panel.editor.bettergiTeamDelete": "Delete",
   "plugins.bettergi_adapter.panel.editor.bettergiProjectAddScript": "Add scripts (multiple allowed)",
   "plugins.bettergi_adapter.panel.editor.bettergiChipSelectHint": "Shift to select a range, Ctrl to toggle one by one, or drag across chips",
-  "plugins.bettergi_adapter.panel.editor.bettergiTeamSceneDomainEmpty": "Failed to load the domain catalog. Click \"Reload\" to retry"
+  "plugins.bettergi_adapter.panel.editor.bettergiTeamSceneDomainEmpty": "Failed to load the domain catalog. Click \"Reload\" to retry",
+  "plugins.bettergi_adapter.panel.editor.bettergiBossClaimCurrent": "Successful reward claims so far:",
+  "plugins.bettergi_adapter.panel.editor.bettergiBossClaimTail": "times; 0 = unlimited",
+  "plugins.bettergi_adapter.panel.editor.bettergiBossClaimReset": "Clear total",
+  "plugins.bettergi_adapter.panel.editor.bettergiBossClaimResetConfirm": "Reset the cumulative successful claim count to 0. The next run starts counting from zero.",
+  "plugins.bettergi_adapter.panel.editor.setting.累计成功领奖次数上限": "Cumulative successful claim limit",
+  "plugins.bettergi_adapter.panel.editor.setting.0 = 不限制；按成功领取奖励次数累计（跨运行），达到上限后跳过首领讨伐。": "0 = unlimited; counts successful reward claims across runs and skips boss fights once the limit is reached."
 }

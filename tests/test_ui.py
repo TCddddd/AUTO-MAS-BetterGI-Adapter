@@ -196,6 +196,52 @@ async def test_editor_blocks_and_scoped_routes(monkeypatch, tmp_path):
         )
         assert reloaded.json()["data"]["DomainName"] == "测试秘境"
 
+        boss_settings = {
+            **ids,
+            "configName": "MAS独立配置",
+            "groupName": "自动首领讨伐",
+        }
+        result = await client.post(
+            f"{prefix}/bettergi/one-dragon/settings",
+            headers=headers,
+            json={
+                **boss_settings,
+                "settings": {
+                    "AutoBossSpecifyRunCount": True,
+                    "AutoBossTotalRunCountLimit": 5,
+                },
+            },
+        )
+        assert result.status_code == result.json()["code"] == 200, result.text
+        boss_step = next(
+            step
+            for step in json.loads(user.OneDragon.Plan)["steps"]
+            if step["name"] == "自动首领讨伐"
+        )
+        user.OneDragon.BossClaimCounts = json.dumps({boss_step["uid"]: 2})
+        await user.commit()
+
+        claim = await client.get(
+            f"{prefix}/bettergi/one-dragon/boss-claim-count",
+            params={**ids, "groupName": "自动首领讨伐"},
+            headers=headers,
+        )
+        assert claim.json()["count"] == 2
+        assert claim.json()["limit"] == 5
+
+        result = await client.post(
+            f"{prefix}/bettergi/one-dragon/boss-claim-count/reset",
+            headers=headers,
+            json={**ids, "groupName": "自动首领讨伐"},
+        )
+        assert result.status_code == result.json()["code"] == 200, result.text
+        claim = await client.get(
+            f"{prefix}/bettergi/one-dragon/boss-claim-count",
+            params={**ids, "groupName": "自动首领讨伐"},
+            headers=headers,
+        )
+        assert claim.json()["count"] == 0
+
         result = await client.post(
             "/api/scripts/user/update",
             json={**ids, "data": {"Info": {"Base": "native"}}},

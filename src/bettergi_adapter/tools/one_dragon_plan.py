@@ -165,6 +165,7 @@ BUILTIN_STEP_SETTING_KEYS: dict[str, frozenset[str]] = {
             "strategyName",
             "specifyRunCount",
             "runCount",
+            "totalRunCountLimit",
             "useTransientResin",
             "useFragileResin",
             "rviveRetryCount",
@@ -320,6 +321,7 @@ RIGHTBAR_TO_PLAN: dict[str, dict[str, str]] = {
         "AutoBossStrategyName": "strategyName",
         "AutoBossSpecifyRunCount": "specifyRunCount",
         "AutoBossRunCount": "runCount",
+        "AutoBossTotalRunCountLimit": "totalRunCountLimit",
         "AutoBossUseTransientResin": "useTransientResin",
         "AutoBossUseFragileResin": "useFragileResin",
         "AutoBossReviveRetryCount": "rviveRetryCount",
@@ -858,3 +860,15 @@ def extract_rightbar_from_plan(plan_json: str, group: str) -> dict[str, Any]:
         return {}
     settings = target.get("settings") or {}
     return {fk: settings[pk] for fk, pk in mapping.items() if pk in settings}
+
+
+def resolve_step_uid(plan_json: str, group: str) -> str:
+    """按执行层步骤名（``自动首领讨伐`` / ``自动首领讨伐-3``）取 Plan 里的 uid。
+
+    累计领奖次数以 uid 为键：删掉首实例后基名会转移给另一行，用名字做键会让计数
+    “串号”。找不到步骤（新行还没保存过）时返回空串。
+    """
+    for step in parse_one_dragon_plan(plan_json) if plan_json else []:
+        if step.get("name") == group:
+            return str(step.get("uid") or "")
+    return ""

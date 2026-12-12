@@ -65,6 +65,7 @@ from .tools import (
     account_switch,
     account_switch_native,
     archive_mas_runtime_backup,
+    boss_claim,
     game_info,
     one_dragon,
     one_dragon_bridge,
@@ -342,6 +343,16 @@ def _missing_config_reasons(log: str) -> list[str]:
     ]
 
 
+def _plan_bool(value: Any) -> bool:
+    """Plan settings 里的布尔兼容写法（真布尔 / "true" / 1）。"""
+
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        return value.strip().lower() in {"true", "1", "yes", "on"}
+    return bool(value)
+
+
 def _merge_one_dragon_reports(*phases: list[dict] | None) -> list[dict] | None:
     """把各相的分步表按执行顺序拼成一张表，并重编号 ``1/N…N/N``。
 
@@ -419,6 +430,12 @@ class AutoProxyTask(AutoProxyWorker):
         self._party_err_pushed = False
         # 运行时提示（找不到自动战斗脚本、切队回不到主界面）同样只推一次
         self._bgi_hints_pushed: set[str] = set()
+        # 首领讨伐「累计成功领奖上限」：本次开了上限的步骤 uid、以及已判定跳过的步骤名。
+        # 计数只在执行层路径生效（BGI 的 OneDragonTaskItem 计数被 dispatcher 绕过）。
+        self._boss_claim_limited_uids: set[str] = set()
+        self._boss_claim_counts: dict[str, int] = {}
+        self._boss_limit_skipped: list[str] = []
+        self._boss_claims_recorded = False
 
     async def check_account(self) -> str:
         # 跨日重置：必须在 ProxyTimesLimit 上限比较之前完成，否则昨日达上限的用户
@@ -509,6 +526,17 @@ class AutoProxyTask(AutoProxyWorker):
             raise ValueError("RootPath未配置，请检查路径设置")
         self.script_root_path = script_root_path
         self.script_exe_path = self.script_root_path / _BGI_REL_EXE
+
+        # 提权启动的 BGI 无法被未提权的 MAS 接管（OpenProcess 拒绝访问）或可靠终止。
+        # 统一改为继承 MAS 权限；这里把「UseAdmin 开了但 MAS 没提权」讲清楚，避免用户
+        # 以为是插件没生效。
+        if self.script_config.Run.UseAdmin and not IS_ELEVATED:
+            message = (
+                "托管开启了「以管理员权限运行」，但 MAS 未提权：BetterGI 本次以普通权限启动。"
+                "如需管理员权限，请以管理员身份运行 MAS（提权后的 BGI 无法被普通权限的 MAS 接管）。"
+            )
+            logger.warning(message)
+            await self._push_dispatch_log(message)
 
         self.script_target_process_info = ProcessInfo(
             name=_BGI_TRACK_PROCESS_NAME,
@@ -675,6 +703,8 @@ class AutoProxyTask(AutoProxyWorker):
             )
         # 执行层副本必须在此刻（队伍配置写回之后）生成：它决定 main.js 读到的
         # masTeamOverride/masStrategyOverride，并把策略名解析成绝对路径。
+        # 累计领奖上限必须在深拷贝**之前**应用，截断后的 runCount 才会进执行层 Plan。
+        await self._apply_boss_claim_limits()
         self._build_exec_plan_steps()
         self.plan_mode = self.use_execution_layer and bool(self.plan_combat_steps)
         self.launch_config_name = self.one_dragon_config
@@ -1180,7 +1210,7 @@ class AutoProxyTask(AutoProxyWorker):
                 self.script_exe_path,
                 *self.bettergi_args,
                 target_process=self.script_target_process_info,
-                elevated=self.script_config.Run.UseAdmin and (not IS_ELEVATED),
+                elevated=self._launch_elevated(),
             )
 
             # 启动日志监控（文件日志）
@@ -1331,6 +1361,125 @@ class AutoProxyTask(AutoProxyWorker):
                     item, invalid, resolve=resolve, name_only=name_only
                 )
 
+    async def _apply_boss_claim_limits(self) -> None:
+        """把「累计成功领奖上限」应用到本轮首领步骤。
+
+        与原生 BGI ``OneDragonTaskItem`` 同语义：
+        - 仅「指定讨伐次数 + 上限 > 0」时生效，树脂耗尽模式完全不介入；
+        - 本轮次数截断为 ``min(讨伐次数, 上限 - 已累计)``；
+        - 剩余额度 <= 0 时标记跳过（main.js 打 ``MAS_STEP_SKIP_LIMIT``）。
+
+        **只改运行期副本**（``plan_combat_steps`` / 之后深拷贝出的 ``exec_plan_steps``），
+        不回写 per-user 副本，避免把截断值沉淀成用户原值。执行层未启用时仅提示不生效。
+        """
+
+        self._boss_claim_limited_uids = set()
+        self._boss_limit_skipped = []
+        steps = [
+            step
+            for step in self.plan_combat_steps
+            if resolve_base_name(str(step.get("name", ""))) == "自动首领讨伐"
+        ]
+        if not steps:
+            return
+
+        counts = boss_claim.decode_claim_counts(
+            self.cur_user_config.OneDragon.BossClaimCounts
+        )
+        self._boss_claim_counts = counts
+
+        for step in steps:
+            settings = step.get("settings")
+            if not isinstance(settings, dict):
+                settings = {}
+                step["settings"] = settings
+            if not _plan_bool(settings.get("specifyRunCount")):
+                continue
+            try:
+                limit = int(settings.get("totalRunCountLimit") or 0)
+            except (TypeError, ValueError):
+                limit = 0
+            if limit <= 0:
+                continue
+            name = str(step.get("name") or "自动首领讨伐")
+            if not self.use_execution_layer:
+                # 非执行层路径由 BGI 原生任务列表执行（P1 才接入 seed/readback）。
+                # 这里提示一次，避免用户以为上限已生效。
+                logger.warning(
+                    f"{name}：累计成功领奖上限 {limit} 仅在直连执行层生效，"
+                    "当前未启用执行层（UseExecutionLayer=False），本次忽略"
+                )
+                await self._push_dispatch_log(
+                    f"{name}：累计领奖上限仅在执行层生效，当前未启用执行层，本次忽略"
+                )
+                return
+
+            uid = str(step.get("uid") or "")
+            done = counts.get(uid, 0) if uid else 0
+            remaining = max(0, limit - done)
+            if remaining <= 0:
+                settings["bossClaimLimitReached"] = True
+                self._boss_limit_skipped.append(name)
+                logger.info(f"{name}：累计成功领奖已达上限（{done}/{limit}），本次跳过")
+                await self._push_dispatch_log(
+                    f"{name}：累计成功领奖已达上限（{done}/{limit}），本次跳过"
+                )
+                continue
+
+            try:
+                run_count = int(settings.get("runCount") or 1)
+            except (TypeError, ValueError):
+                run_count = 1
+            effective = max(1, min(run_count, remaining))
+            if effective != run_count:
+                logger.info(
+                    f"{name}：累计剩余额度 {remaining}，本轮讨伐次数 {run_count} → {effective}"
+                )
+            settings["runCount"] = effective
+            settings["bossClaimLimitRemaining"] = remaining
+            # 计数依赖「本轮奖励识别结果」日志；上限开启时强制打开，避免用户关掉后无法计数。
+            settings["rewardRecognitionEnabled"] = True
+            if uid:
+                self._boss_claim_limited_uids.add(uid)
+
+    async def _record_boss_claims(self, content: str) -> None:
+        """从本次执行层日志还原成功领奖次数并累加到账号状态（同一实例只记一次）。"""
+
+        if self._boss_claims_recorded:
+            return
+        self._boss_claims_recorded = True
+        if not self._boss_claim_limited_uids:
+            return
+
+        found = boss_claim.collect_boss_claims(content)
+        if not found:
+            logger.warning(
+                "首领讨伐累计领奖：日志中未解析到「本轮奖励识别结果」，本次不计入累计"
+            )
+            return
+
+        counts = dict(self._boss_claim_counts or {})
+        gained_any = False
+        details: list[str] = []
+        for uid in sorted(self._boss_claim_limited_uids):
+            gained = int(found.get(uid, 0))
+            if gained <= 0:
+                continue
+            counts[uid] = counts.get(uid, 0) + gained
+            gained_any = True
+            details.append(f"{uid}+{gained}")
+        if not gained_any:
+            return
+
+        self.cur_user_config.OneDragon.BossClaimCounts = boss_claim.encode_claim_counts(
+            counts
+        )
+        self._boss_claim_counts = counts
+        await self.cur_user_config.commit()
+        message = "首领讨伐累计成功领奖 +" + "、".join(details)
+        logger.info(message)
+        await self._push_dispatch_log(message)
+
     def _build_exec_plan_steps(self) -> None:
         """生成执行层 Plan 副本：有效策略名解析成绝对路径，并算出通用策略兜底路径。
 
@@ -1351,6 +1500,18 @@ class AutoProxyTask(AutoProxyWorker):
             )
             or ""
         )
+
+    def _launch_elevated(self) -> bool:
+        """是否用 ``runas`` 提权启动 BetterGI（恒为 False）。
+
+        ``ProcessManager.open_process(elevated=True)`` 走 ShellExecute runas，启动后的
+        BGI 是高完整性进程：未提权的 MAS 既不能 ``OpenProcess`` 把它登记进任务 Job
+        （实测 ``(5, 'OpenProcess', '拒绝访问')``），也不能可靠终止它。唯一可行的做法是
+        让 BGI 继承 MAS 权限——MAS 以管理员运行时子进程自然也是管理员；MAS 未提权时
+        以普通权限启动，并在 ``prepare_account`` 提示用户。
+        """
+
+        return False
 
     async def _run_execution_layer(self) -> bool:
         """路径 B：用**一次** ``--startGroups <段名...>`` 按队列顺序跑完执行层，返回是否成功。
@@ -1473,7 +1634,7 @@ class AutoProxyTask(AutoProxyWorker):
                 "--startGroups",
                 *group_names,
                 target_process=self.script_target_process_info,
-                elevated=self.script_config.Run.UseAdmin and (not IS_ELEVATED),
+                elevated=self._launch_elevated(),
             )
             result["started"] = True
             await asyncio.sleep(1)
@@ -1522,6 +1683,11 @@ class AutoProxyTask(AutoProxyWorker):
             await monitor.stop()
             await self.kill_managed_process()
             # 「段」组文件由 _restore_one_dragon_config 统一删除（含异常路径）
+
+        # 累计成功领奖：日志已在 monitor.stop() 前捕获完毕，这里按步骤 uid 还原次数并落库。
+        # 放在失败/部分失败路径之前：本次已经领到的奖励是真实消耗，失败也要累计。
+        with suppress(Exception):
+            await self._record_boss_claims("".join(exec_log.content))
 
         if missing_config:
             # 具体到「哪一项缺什么」，避免只留一句笼统的「执行层失败」
@@ -1760,7 +1926,7 @@ class AutoProxyTask(AutoProxyWorker):
                 "--startGroups",
                 account_switch.GROUP_NAME,
                 target_process=self.script_target_process_info,
-                elevated=self.script_config.Run.UseAdmin and (not IS_ELEVATED),
+                elevated=self._launch_elevated(),
             )
             # open_process 内部 search_process 已确认目标进程存在，之后退出才算失败
             switch_result["started"] = True

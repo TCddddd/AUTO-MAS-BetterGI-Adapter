@@ -2660,6 +2660,7 @@ _ONE_DRAGON_SETTING_KEYS: tuple[str, ...] = (
     "AutoBossTeamName",
     "AutoBossSpecifyRunCount",
     "AutoBossRunCount",
+    "AutoBossTotalRunCountLimit",
     "AutoBossUseTransientResin",
     "AutoBossUseFragileResin",
     "AutoBossReviveRetryCount",

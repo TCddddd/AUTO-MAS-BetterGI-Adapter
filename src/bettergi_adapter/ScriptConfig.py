@@ -72,10 +72,16 @@ class ScriptConfigTask(ScriptConfigWorker):
         # 任务配置以 MAS 前端为准：GUI 原生来源只打开 BGI 供查看游戏/程序环境，
         # 不再预置一条龙槽位，也不在结束后回读（MAS 前端是唯一编辑入口）。
         self._cleanup_leftover_slot()
-        # 仅当 MAS 自身未提权时才走 runas 触发 UAC；已提权时子进程自动继承
+        # BGI 始终继承 MAS 权限：提权启动的 BGI 无法被未提权的 MAS 接管 / 关闭
+        # （OpenProcess 拒绝访问），故不再走 runas；MAS 提权时子进程自动是管理员。
+        if self.script_config.Run.UseAdmin and not IS_ELEVATED:
+            logger.warning(
+                "托管开启了「以管理员权限运行」，但 MAS 未提权：BetterGI 设置界面将以普通权限打开。"
+                "如需管理员权限，请以管理员身份运行 MAS。"
+            )
         await self.process_manager.open_process(
             self.exe_path,
-            elevated=self.script_config.Run.UseAdmin and (not IS_ELEVATED),
+            elevated=False,
         )
         await self.wait_event.wait()
 
