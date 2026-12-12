@@ -96,3 +96,56 @@ test('关闭每周秘境后只使用每日秘境、队伍、策略和奖励', as
     ['daily', 'today', 'daily-strategy', '0'],
   )
 })
+
+test('累计领奖达上限时跳过首领步骤且不调用 BGI', async () => {
+  class AutoBossParam {}
+  const calls = []
+  const messages = []
+  await runInNewContext(bridgeSource, {
+    AutoBossParam,
+    dispatcher: { runAutoBossTask: async param => { calls.push(param) } },
+    genshin: { returnMainUi: async () => {} },
+    log: { info: line => messages.push(line) },
+    settings: {
+      plan: JSON.stringify({ version: 1, steps: [{
+        uid: 'boss', name: '自动首领讨伐', enabled: true,
+        settings: {
+          bossName: '急冻树', specifyRunCount: true, runCount: 2,
+          bossClaimLimitReached: true,
+        },
+      }] }),
+    },
+  })
+  assert.equal(calls.length, 0)
+  assert.ok(
+    messages.includes('MAS_STEP_SKIP_LIMIT: boss 自动首领讨伐 已达累计成功领奖上限'),
+    messages.join('\n'),
+  )
+  assert.ok(!messages.some(line => line.startsWith('MAS_STEP_BEGIN:')))
+  assert.equal(messages.at(-1), 'MAS_PLAN_DONE')
+})
+
+test('树脂耗尽模式下强制关闭补充树脂开关', async () => {
+  class AutoBossParam {}
+  const calls = []
+  await runInNewContext(bridgeSource, {
+    AutoBossParam,
+    dispatcher: { runAutoBossTask: async param => { calls.push(param) } },
+    genshin: { returnMainUi: async () => {} },
+    log: { info: () => {} },
+    settings: {
+      plan: JSON.stringify({ version: 1, steps: [{
+        uid: 'boss', name: '自动首领讨伐', enabled: true,
+        settings: {
+          bossName: '急冻树', specifyRunCount: false,
+          useTransientResin: true, useFragileResin: true, runCount: 3,
+        },
+      }] }),
+    },
+  })
+  assert.equal(calls.length, 1)
+  const [param] = calls
+  assert.equal(param.specifyRunCount, false)
+  assert.equal(param.useTransientResin, false)
+  assert.equal(param.useFragileResin, false)
+})

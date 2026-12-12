@@ -464,5 +464,11 @@
   "plugins.bettergi_adapter.panel.editor.bettergiTeamDelete": "削除",
   "plugins.bettergi_adapter.panel.editor.bettergiProjectAddScript": "スクリプトを追加（複数選択可）",
   "plugins.bettergi_adapter.panel.editor.bettergiChipSelectHint": "Shift で範囲選択、Ctrl で個別選択、ドラッグで範囲選択",
-  "plugins.bettergi_adapter.panel.editor.bettergiTeamSceneDomainEmpty": "秘境カタログを読み込めませんでした。「再読み込み」で再試行できます"
+  "plugins.bettergi_adapter.panel.editor.bettergiTeamSceneDomainEmpty": "秘境カタログを読み込めませんでした。「再読み込み」で再試行できます",
+  "plugins.bettergi_adapter.panel.editor.bettergiBossClaimCurrent": "現在の累計成功報酬受取回数",
+  "plugins.bettergi_adapter.panel.editor.bettergiBossClaimTail": "回；上限 0 は無制限",
+  "plugins.bettergi_adapter.panel.editor.bettergiBossClaimReset": "累計をクリア",
+  "plugins.bettergi_adapter.panel.editor.bettergiBossClaimResetConfirm": "累計成功報酬受取回数を 0 に戻します。次回実行から再集計します。",
+  "plugins.bettergi_adapter.panel.editor.setting.累计成功领奖次数上限": "累計成功報酬受取回数の上限",
+  "plugins.bettergi_adapter.panel.editor.setting.0 = 不限制；按成功领取奖励次数累计（跨运行），达到上限后跳过首领讨伐。": "0 = 無制限。成功報酬の受取回数を実行をまたいで集計し、上限に達したらボス討伐をスキップします。"
 }

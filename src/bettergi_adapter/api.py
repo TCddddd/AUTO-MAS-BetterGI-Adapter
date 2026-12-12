@@ -84,6 +84,23 @@ class BetterGIOneDragonSettingsIn(BaseModel):
     )
 
 
+class BetterGIBossClaimCountOut(OutBase):
+    """首领讨伐「成功领奖次数限制」：当前累计/上限"""
+
+    count: int = Field(0, description="当前已累计成功领奖次数")
+    limit: int = Field(0, description="累计成功领奖上限（0=不限）")
+
+
+class BetterGIBossClaimCountResetIn(BaseModel):
+    """清空某首领实例的累计成功领奖次数"""
+
+    scriptId: str = Field(..., description="所属托管ID")
+    userId: str = Field(..., description="所属账号ID")
+    groupName: str = Field(
+        ..., description="右栏当前实例名（形如 自动首领讨伐 / 自动首领讨伐-3）"
+    )
+
+
 class BetterGIGlobalDomainSettingsOut(OutBase):
     """BetterGI 全局 config.json 的「秘境刷取配置」段（autoDomainConfig/autoArtifactSalvageConfig）"""
 
@@ -861,6 +878,88 @@ async def save_bettergi_one_dragon_settings_api(
     except Exception as e:
         logger.opt(exception=True).warning(
             f"save_bettergi_one_dragon_settings_api失败: {type(e).__name__}: {e}"
+        )
+        return OutBase(
+            code=400
+            if isinstance(e, (ValueError, KeyError, TypeError, RuntimeError))
+            else 500,
+            status="error",
+            message=f"{type(e).__name__}: {str(e)}",
+        )
+
+
+@router.get(
+    "/bettergi/one-dragon/boss-claim-count",
+    tags=["BetterGI"],
+    summary="获取首领讨伐的累计成功领奖次数与上限",
+    response_model=BetterGIBossClaimCountOut,
+    status_code=200,
+    openapi_extra={"x-auto-mas-mcp": True},
+)
+async def get_bettergi_boss_claim_count_api(
+    scriptId: str, userId: str, groupName: str = ""
+) -> BetterGIBossClaimCountOut:
+    """返回某首领实例的「当前已累计成功领奖次数」与「累计上限」。
+
+    计数由 MAS 维护（执行层按日志还原），上限按实例从 Plan settings 回显；
+    原生来源（不覆写）模式下不生效，返回 0。
+    """
+
+    try:
+        from bettergi_adapter import api_service as bettergi_api
+
+        data = bettergi_api.read_boss_claim_count(
+            scriptId, userId, group_name=groupName
+        )
+        return BetterGIBossClaimCountOut(
+            code=200,
+            status="success",
+            message="累计领奖次数读取成功",
+            count=int(data.get("count", 0)),
+            limit=int(data.get("limit", 0)),
+        )
+    except Exception as e:
+        logger.opt(exception=True).warning(
+            f"get_bettergi_boss_claim_count_api失败: {type(e).__name__}: {e}"
+        )
+        return BetterGIBossClaimCountOut(
+            code=400
+            if isinstance(e, (ValueError, KeyError, TypeError, RuntimeError))
+            else 500,
+            status="error",
+            message=f"{type(e).__name__}: {str(e)}",
+            count=0,
+            limit=0,
+        )
+
+
+@router.post(
+    "/bettergi/one-dragon/boss-claim-count/reset",
+    tags=["BetterGI"],
+    summary="清空首领讨伐某实例的累计成功领奖次数",
+    response_model=OutBase,
+    status_code=200,
+    openapi_extra={"x-auto-mas-mcp": True},
+)
+async def reset_bettergi_boss_claim_count_api(
+    req: BetterGIBossClaimCountResetIn = Body(...),
+) -> OutBase:
+    """清空累计次数（幂等）：只改 MAS 自有状态，不触碰 BGI 配置。"""
+
+    try:
+        from bettergi_adapter import api_service as bettergi_api
+
+        previous = await bettergi_api.reset_boss_claim_count(
+            req.scriptId, req.userId, group_name=req.groupName
+        )
+        return OutBase(
+            code=200,
+            status="success",
+            message=f"已清空累计成功领奖次数（原 {previous} 次）",
+        )
+    except Exception as e:
+        logger.opt(exception=True).warning(
+            f"reset_bettergi_boss_claim_count_api失败: {type(e).__name__}: {e}"
         )
         return OutBase(
             code=400

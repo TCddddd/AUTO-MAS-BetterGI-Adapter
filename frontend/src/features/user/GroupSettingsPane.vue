@@ -83,6 +83,62 @@ watch(
   { immediate: true }
 )
 
+// ── 首领讨伐「成功领奖次数限制」：当前累计（MAS 状态）+ 清空 ──────────────
+const isBossGroup = computed(() => props.group === '自动首领讨伐')
+const specifyRunCount = computed(() =>
+  Boolean(data.value.dragon?.AutoBossSpecifyRunCount)
+)
+const showBossClaim = computed(() => isBossGroup.value && specifyRunCount.value)
+const bossClaimCount = ref(0)
+const bossClaimLoading = ref(false)
+let bossClaimVersion = 0
+
+async function loadBossClaim(): Promise<void> {
+  if (!showBossClaim.value) {
+    bossClaimCount.value = 0
+    return
+  }
+  const version = ++bossClaimVersion
+  const instance = props.instance
+  bossClaimLoading.value = true
+  try {
+    const result = await editor.get<{ count: number }>('one-dragon/boss-claim-count', {
+      groupName: instance,
+    })
+    if (version === bossClaimVersion && instance === props.instance) {
+      bossClaimCount.value = Number(result?.count ?? 0)
+    }
+  } catch (cause) {
+    if (version === bossClaimVersion) editor.report(cause)
+  } finally {
+    if (version === bossClaimVersion) bossClaimLoading.value = false
+  }
+}
+
+async function resetBossClaim(): Promise<void> {
+  try {
+    await editor.post('one-dragon/boss-claim-count/reset', {
+      groupName: props.instance,
+    })
+    bossClaimCount.value = 0
+  } catch (cause) {
+    editor.report(cause)
+  }
+}
+
+watch(
+  [
+    () => props.instance,
+    () => props.group,
+    () => props.editor.panel.configRevision,
+    specifyRunCount,
+  ],
+  () => {
+    void loadBossClaim()
+  },
+  { immediate: true }
+)
+
 function fieldValue(field: DragonSettingField): Value | undefined {
   const value = data.value[field.source ?? 'dragon']?.[field.key]
   if (
@@ -578,6 +634,27 @@ async function refresh() {
             @pick="openPicker(field)"
             />
           </div>
+          <div
+            v-if="isBossGroup && section.title === '次数与树脂' && specifyRunCount"
+            class="bettergi-boss-claim"
+          >
+            <span class="bettergi-boss-claim-text">
+              {{ t('bettergiBossClaimCurrent') }}
+              <b>{{ bossClaimLoading ? '…' : bossClaimCount }}</b>
+              {{ t('bettergiBossClaimTail') }}
+            </span>
+            <ConfirmActionButton
+              size="small"
+              :title="t('bettergiBossClaimReset')"
+              :description="t('bettergiBossClaimResetConfirm')"
+              :ok-text="t('confirm')"
+              :cancel-text="t('cancel')"
+              :disabled="disabled"
+              :confirm="resetBossClaim"
+            >
+              {{ t('bettergiBossClaimReset') }}
+            </ConfirmActionButton>
+          </div>
         </a-tab-pane>
       </a-tabs>
     </a-spin>
@@ -758,6 +835,23 @@ async function refresh() {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+.bettergi-boss-claim {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid rgba(128, 128, 128, 0.24);
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.bettergi-boss-claim-text {
+  color: rgba(128, 128, 128, 0.95);
 }
 
 .bettergi-weekly-wrap {

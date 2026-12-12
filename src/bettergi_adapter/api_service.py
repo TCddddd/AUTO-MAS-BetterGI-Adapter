@@ -402,6 +402,56 @@ async def save_one_dragon_settings(
         )
 
 
+def read_boss_claim_count(
+    script_id: str, user_id: str, *, group_name: str
+) -> dict[str, int]:
+    """读取某首领实例的「已累计成功领奖次数」与「累计上限」。
+
+    计数由 MAS 维护（``OneDragon.BossClaimCounts``，键为 Plan 步骤 uid）；
+    上限按实例从 Plan settings 回显，找不到步骤时返回 0/0。
+    """
+
+    from bettergi_adapter.tools import boss_claim, one_dragon_plan
+
+    script_config = _bettergi_script_config(script_id)
+    _bettergi_user_id(script_config, user_id)
+    user_config = _bettergi_user_config(script_config, user_id)
+    plan = user_config.OneDragon.Plan or ""
+    uid = one_dragon_plan.resolve_step_uid(plan, group_name)
+    counts = boss_claim.decode_claim_counts(user_config.OneDragon.BossClaimCounts)
+    limit = 0
+    if uid:
+        raw = one_dragon_plan.extract_rightbar_from_plan(plan, group_name).get(
+            "AutoBossTotalRunCountLimit"
+        )
+        try:
+            limit = int(raw or 0)
+        except (TypeError, ValueError):
+            limit = 0
+    return {"count": counts.get(uid, 0) if uid else 0, "limit": max(0, limit)}
+
+
+async def reset_boss_claim_count(
+    script_id: str, user_id: str, *, group_name: str
+) -> int:
+    """清空某首领实例的累计成功领奖次数，返回清空前的值（幂等）。"""
+
+    from bettergi_adapter.tools import boss_claim, one_dragon_plan
+
+    script_config = _bettergi_script_config(script_id)
+    _bettergi_user_id(script_config, user_id)
+    user_config = _bettergi_user_config(script_config, user_id)
+    plan = user_config.OneDragon.Plan or ""
+    uid = one_dragon_plan.resolve_step_uid(plan, group_name)
+    if not uid:
+        return 0
+    counts = boss_claim.decode_claim_counts(user_config.OneDragon.BossClaimCounts)
+    previous = counts.pop(uid, 0)
+    user_config.OneDragon.BossClaimCounts = boss_claim.encode_claim_counts(counts)
+    await user_config.commit()
+    return previous
+
+
 async def set_plan_steps_enabled(
     script_id: str, user_id: str, steps: Sequence[tuple[str, bool]]
 ) -> int:

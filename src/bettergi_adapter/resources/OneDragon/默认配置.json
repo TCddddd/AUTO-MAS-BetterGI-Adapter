@@ -41,6 +41,7 @@
   "AutoBossTeamName": "",
   "AutoBossSpecifyRunCount": false,
   "AutoBossRunCount": 1,
+  "AutoBossTotalRunCountLimit": 0,
   "AutoBossUseTransientResin": false,
   "AutoBossUseFragileResin": false,
   "AutoBossReviveRetryCount": 3,

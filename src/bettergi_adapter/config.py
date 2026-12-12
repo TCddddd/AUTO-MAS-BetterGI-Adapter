@@ -43,6 +43,7 @@ from auto_mas_core.host.config_hints import migrate_legacy_fields
 from auto_mas_core.host.config_types import (
     FilePath,
     FolderPath,
+    JsonDictString,
     JsonListString,
 )
 from auto_mas_core.host.models_config_queue import Webhook
@@ -155,6 +156,14 @@ class BetterGIUserConfig(UserEntry):
         AutoBossStrategyName: str = Field(
             default_factory=lambda: "",
             description="战斗策略（对应 BetterGI 一条龙的 AutoBossStrategyName，留空不覆盖） 默认「根据队伍自动选择」为 BetterGI 内置策略名",
+        )
+
+        BossClaimCounts: Annotated[JsonDictString, ui(visibility=UiVisibility.HIDE)] = (
+            Field(
+                default_factory=lambda: "{}",
+                description='首领讨伐累计成功领奖次数：JSON 对象，键为执行层步骤 uid（原生路径为 "native"）；'
+                "与 BGI 的 AutoBossCompletedRunCount 无关，由 MAS 维护",
+            )
         )
 
         CustomGroups: JsonListString = Field(

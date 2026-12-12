@@ -445,10 +445,31 @@ async function dispatchCombat(step) {
       // 队伍配置表「战斗场景」选队结果优先级最高（压过步骤级 teamName）
       const bossTeam = s.masTeamOverride || s.teamName;
       setProp(p, "teamName", bossTeam || "");
-      if (s.specifyRunCount != null) setProp(p, "specifyRunCount", toBool(s.specifyRunCount) === true);
+      // 模式与补充树脂：BGI 的 AutoBossTask.Validate() 在「非指定次数 + 补充树脂」
+      // 组合下会抛「只有指定讨伐次数模式才能开启须臾树脂或脆弱树脂补充」。
+      // 右栏切回「树脂耗尽」时只会禁用两个树脂开关、不会清掉存储值（整份快照提交），
+      // 所以这里必须按模式强制清零，不能沿用「有值才写」的留空语义。
+      const specifyRaw = toBool(s.specifyRunCount);
+      let specifyRunCount = specifyRaw;
+      if (specifyRunCount == null) {
+        try {
+          specifyRunCount = !!p.specifyRunCount;
+        } catch (e) {
+          specifyRunCount = false;
+        }
+      }
+      if (specifyRaw != null) setProp(p, "specifyRunCount", specifyRunCount);
       if (s.runCount != null) setProp(p, "runCount", s.runCount);
-      if (s.useTransientResin != null) setProp(p, "useTransientResin", toBool(s.useTransientResin) === true);
-      if (s.useFragileResin != null) setProp(p, "useFragileResin", toBool(s.useFragileResin) === true);
+      setProp(
+        p,
+        "useTransientResin",
+        specifyRunCount && toBool(s.useTransientResin) === true
+      );
+      setProp(
+        p,
+        "useFragileResin",
+        specifyRunCount && toBool(s.useFragileResin) === true
+      );
       // Plan 存量键为 rviveRetryCount（后端 RIGHTBAR_TO_PLAN 历史拼写），新键 reviveRetryCount 兼容
       const reviveRetry = s.rviveRetryCount != null ? s.rviveRetryCount : s.reviveRetryCount;
       if (reviveRetry != null) setProp(p, "reviveRetryCount", reviveRetry);
@@ -532,6 +553,17 @@ async function main() {
     }
     if (!shouldRunToday(step)) {
       masLog("MAS_STEP_SKIP_WEEKDAY: " + step.uid + " " + step.name);
+      continue;
+    }
+    // 累计成功领奖已达上限：后端在 Plan settings 里标记 bossClaimLimitReached。
+    // 在必填校验之前拦下——上限已达时没跑是预期，不该再报「未选择首领」。
+    if (
+      baseStepName(step.name) === "自动首领讨伐" &&
+      toBool((step.settings || {}).bossClaimLimitReached) === true
+    ) {
+      masLog(
+        "MAS_STEP_SKIP_LIMIT: " + step.uid + " " + step.name + " 已达累计成功领奖上限"
+      );
       continue;
     }
     // 必填项缺失：跳过该步并打标记（MAS 侧据此判负并提示用户），不进 BGI。
