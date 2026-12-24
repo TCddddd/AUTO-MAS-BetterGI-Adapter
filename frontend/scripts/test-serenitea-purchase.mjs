@@ -8,6 +8,7 @@ import {
   composeSereniteaPurchase,
   decodeSereniteaPurchase,
   mergeSereniteaPurchaseGoods,
+  repairSereniteaPurchaseAsDaily,
 } from '../src/shared/sereniteaPurchase.ts'
 
 const DAYS = SERENITEA_PURCHASE_DAY_OPTIONS.map(item => item.value)
@@ -76,6 +77,22 @@ test('旧仅商品配置可回显商品，但不会静默变成每天购买', ()
   })
   assert.deepEqual(composeSereniteaPurchase('', legacy), [])
   assert.deepEqual(composeSereniteaPurchase('星期四', legacy), ['星期四', ...legacy])
+})
+
+test('旧仅商品配置可由显式修复动作恢复为每天购买，且只处理这一种损坏', () => {
+  const legacy = ['须臾树脂', '祝圣精华']
+  assert.deepEqual(repairSereniteaPurchaseAsDaily(legacy), ['每天重复', ...legacy])
+
+  for (const raw of [
+    [],
+    ['每天重复', '须臾树脂'],
+    ['星期一'],
+    ['随便哪天', '须臾树脂'],
+    ['星期一', '不存在的商品'],
+    null,
+  ]) {
+    assert.equal(repairSereniteaPurchaseAsDaily(raw), null, String(raw))
+  }
 })
 
 test('非法形状被标记，缺少有效日期时绝不会拼出消费配置', () => {

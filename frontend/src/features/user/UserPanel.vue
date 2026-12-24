@@ -533,23 +533,6 @@ const pushLogMode = computed(() => String(config.value.notify?.push_log_mode ?? 
 // 与宿主 Notify._notify_visibility() 的存盘规则一致：账号通知总开关关闭时，
 // 节点详情模式仍展示当前值但不可编辑（宿主会跳过禁用字段的写入）。
 const pushLogModeEditable = computed(() => Boolean(config.value.notify?.enabled))
-const errorScreenshotOptions = computed(() => [
-  { label: t('bettergiErrorScreenshotOff'), value: '关闭' },
-  { label: t('bettergiErrorScreenshotSave'), value: '仅保存' },
-  { label: t('bettergiErrorScreenshotPush'), value: '保存并推送' },
-])
-const errorScreenshotMode = computed(() =>
-  String(config.value.notify?.error_screenshot_mode ?? '仅保存')
-)
-const routeReportOptions = computed(() => [
-  { label: t('bettergiRouteReportFollow'), value: '跟随通用' },
-  { label: t('bettergiRouteReportOff'), value: '无' },
-  { label: t('bettergiRouteReportBrief'), value: '简洁' },
-  { label: t('bettergiRouteReportDetail'), value: '详细' },
-])
-const routeReportMode = computed(() =>
-  String(config.value.notify?.route_report_mode ?? '跟随通用')
-)
 
 watch(
   () => editor.values.value.one_dragon?.daily_reward_party_name,
@@ -668,17 +651,6 @@ function updateOneDragon(fields: Record<string, Value>) {
 function commitPushLogMode(value: unknown) {
   if (!pushLogModeEditable.value) return
   void saveFields('notify', { push_log_mode: String(value ?? '汇总') })
-}
-
-/** 报错截图：本地保存独立于消息通知，通知总开关关闭时仍允许选择保存策略。 */
-function commitErrorScreenshotMode(value: unknown) {
-  void saveFields('notify', { error_screenshot_mode: String(value ?? '仅保存') })
-}
-
-/** 锄大地播报策略：与通用节点详情独立，通知总开关关闭时不可编辑。 */
-function commitRouteReportMode(value: unknown) {
-  if (!pushLogModeEditable.value) return
-  void saveFields('notify', { route_report_mode: String(value ?? '跟随通用') })
 }
 
 /** 「添加配置」按钮文案：共享 → 添加到独立；独立 → 添加到共享。 */
@@ -851,46 +823,6 @@ function removeRows(rows: Entry[]) {
               <template #icon><SwapOutlined /></template>
               {{ copyTargetLabel }}
             </a-button>
-          </a-form-item>
-        </a-col>
-      </a-row>
-      <a-row :gutter="24">
-        <a-col :xs="24" :md="12">
-          <a-form-item>
-            <template #label>
-              <FieldLabelWithHint
-                :text="t('bettergiErrorScreenshot')"
-                :hint="t('bettergiErrorScreenshotHint')"
-                variant="form"
-              />
-            </template>
-            <a-select
-              size="large"
-              class="bgi-select-full"
-              :value="errorScreenshotMode"
-              :options="errorScreenshotOptions"
-              :disabled="disabled"
-              @change="commitErrorScreenshotMode"
-            />
-          </a-form-item>
-        </a-col>
-        <a-col :xs="24" :md="12">
-          <a-form-item>
-            <template #label>
-              <FieldLabelWithHint
-                :text="t('bettergiRouteReport')"
-                :hint="t('bettergiRouteReportHint')"
-                variant="form"
-              />
-            </template>
-            <a-select
-              size="large"
-              class="bgi-select-full"
-              :value="routeReportMode"
-              :options="routeReportOptions"
-              :disabled="disabled || !pushLogModeEditable"
-              @change="commitRouteReportMode"
-            />
           </a-form-item>
         </a-col>
       </a-row>

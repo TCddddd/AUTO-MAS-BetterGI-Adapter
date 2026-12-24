@@ -112,6 +112,19 @@ export function composeSereniteaPurchase(
 }
 
 /**
+ * 旧 MAS 多选只留下商品时，为用户提供“恢复为每天购买”的明确修复动作。
+ *
+ * 只恢复缺失日期这一种可确定的损坏，不拿它兜底未知日期、未知商品等其它坏值；
+ * 补上每天购买会实际花费洞天宝钱，所以返回值只能由用户点击后提交，绝不能在
+ * 读取、运行物化或保存其它字段时自动调用。
+ */
+export function repairSereniteaPurchaseAsDaily(raw: unknown): string[] | null {
+  const state = decodeSereniteaPurchase(raw)
+  if (state.issue !== 'missing_schedule' || state.goods.length === 0) return null
+  return composeSereniteaPurchase(DEFAULT_SERENITEA_PURCHASE_DAY, state.goods)
+}
+
+/**
  * 商品增删的顺序规则：原已选商品保持顺序，新选的追加在后。
  * 不用 Select 回调数组直接覆盖，以免勾选顺序改变原生意图。
  */

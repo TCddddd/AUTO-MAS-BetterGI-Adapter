@@ -8,6 +8,7 @@ import {
   composeSereniteaPurchase,
   decodeSereniteaPurchase,
   mergeSereniteaPurchaseGoods,
+  repairSereniteaPurchaseAsDaily,
 } from '../../shared/sereniteaPurchase'
 import type { UserActions } from './userActions'
 
@@ -93,6 +94,17 @@ function onGoodsChange(values: unknown) {
     emit('change', composeSereniteaPurchase(draftDay.value, nextGoods))
   }
 }
+
+/** 只修复「只有商品、缺日期」这一种旧值；仍由用户点击，不在读取时自动补日期。 */
+function repairAsDaily() {
+  const repaired = repairSereniteaPurchaseAsDaily(props.value)
+  if (repaired) emit('change', repaired)
+}
+
+/** 明确不购买：写空数组，让旧坏值离开待修复状态，而不是继续留下无效日期空壳。 */
+function declinePurchase() {
+  emit('change', [])
+}
 </script>
 
 <template>
@@ -141,6 +153,14 @@ function onGoodsChange(values: unknown) {
       {{ editor.t('bettergiSereniteaPotNoGoodsHint') }}
     </div>
     <a-alert v-if="warning" type="warning" show-icon :message="warning" />
+    <div v-if="decoded.issue === 'missing_schedule'" class="bettergi-serenitea-purchase__actions">
+      <a-button type="primary" :disabled="disabled" @click="repairAsDaily">
+        {{ editor.t('bettergiSereniteaPotRepairDaily') }}
+      </a-button>
+      <a-button :disabled="disabled" @click="declinePurchase">
+        {{ editor.t('bettergiSereniteaPotDeclinePurchase') }}
+      </a-button>
+    </div>
   </section>
 </template>
 
@@ -180,6 +200,12 @@ function onGoodsChange(values: unknown) {
 
 .bettergi-serenitea-purchase__select {
   width: 100%;
+}
+
+.bettergi-serenitea-purchase__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .bettergi-serenitea-purchase.is-disabled {

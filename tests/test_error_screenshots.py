@@ -289,12 +289,19 @@ async def test_error_screenshot_mode_defaults_to_save_only_and_roundtrips(tmp_pa
         BetterGIUserConfig.model_validate(
             {
                 "notify": {
-                    "enabled": False,
+                    "enabled": True,
                     "error_screenshot_mode": "保存并推送",
                     "route_report_mode": "详细",
                 }
             }
         )
+    )
+    await user.update(
+        BetterGIUserConfig.model_validate({"notify": {"enabled": False}})
+    )
+    # 本地报错截图不依赖消息通知，关闭通知总开关后仍可修改。
+    await user.update(
+        BetterGIUserConfig.model_validate({"notify": {"error_screenshot_mode": "关闭"}})
     )
     await config_manager.flush()
     config_manager.unregister_root(scripts)
@@ -305,7 +312,35 @@ async def test_error_screenshot_mode_defaults_to_save_only_and_roundtrips(tmp_pa
     try:
         reloaded = restored[sid].users[uid]
         assert reloaded.notify.enabled is False
-        assert reloaded.notify.error_screenshot_mode == "保存并推送"
+        assert reloaded.notify.error_screenshot_mode == "关闭"
         assert reloaded.notify.route_report_mode == "详细"
     finally:
         config_manager.unregister_root(restored)
+
+
+def test_notify_mode_translations_cover_every_declarative_option():
+    """宿主自动渲染通知字段，标签和每个落盘值都必须有对应词条。"""
+    import json
+    from pathlib import Path
+    from typing import get_args
+
+    from bettergi_adapter.config import BetterGIUserConfig
+
+    locale_dir = Path(__file__).resolve().parents[1] / "src/bettergi_adapter/i18n"
+    locale_files = sorted(locale_dir.glob("*.json"))
+    assert locale_files
+    tables = {
+        path.name: json.loads(path.read_text(encoding="utf-8")) for path in locale_files
+    }
+
+    for field_name in ("error_screenshot_mode", "route_report_mode"):
+        field = BetterGIUserConfig.NotifyFields.model_fields[field_name]
+        options = get_args(field.annotation)
+        assert options
+        prefix = f"plugins.bettergi_adapter.config.notify.{field_name}"
+        for locale, table in tables.items():
+            assert table.get(f"{prefix}.label"), (locale, field_name, "label")
+            assert table.get(f"{prefix}.tip"), (locale, field_name, "tip")
+            for value in options:
+                # 键必须是实际存盘字面量；显示语言只影响译文，不能翻译键名。
+                assert table.get(f"{prefix}.options.{value}"), (locale, field_name, value)
