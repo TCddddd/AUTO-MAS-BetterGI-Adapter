@@ -118,10 +118,15 @@ export function composeSereniteaPurchase(
  * 补上每天购买会实际花费洞天宝钱，所以返回值只能由用户点击后提交，绝不能在
  * 读取、运行物化或保存其它字段时自动调用。
  */
-export function repairSereniteaPurchaseAsDaily(raw: unknown): string[] | null {
+export function repairSereniteaPurchaseAsDaily(
+  raw: unknown,
+  goods: readonly string[] = decodeSereniteaPurchase(raw).goods
+): string[] | null {
   const state = decodeSereniteaPurchase(raw)
-  if (state.issue !== 'missing_schedule' || state.goods.length === 0) return null
-  return composeSereniteaPurchase(DEFAULT_SERENITEA_PURCHASE_DAY, state.goods)
+  if (state.issue !== 'missing_schedule') return null
+  // 是否可修复看原始落盘值；最终买什么必须看用户当前草稿，避免把刚取消的
+  // 商品从旧 props 里又重新买回来。全部取消时 compose 返回 []，等价于不购买。
+  return composeSereniteaPurchase(DEFAULT_SERENITEA_PURCHASE_DAY, goods)
 }
 
 /**

@@ -97,7 +97,7 @@ function onGoodsChange(values: unknown) {
 
 /** 只修复「只有商品、缺日期」这一种旧值；仍由用户点击，不在读取时自动补日期。 */
 function repairAsDaily() {
-  const repaired = repairSereniteaPurchaseAsDaily(props.value)
+  const repaired = repairSereniteaPurchaseAsDaily(props.value, draftGoods.value)
   if (repaired) emit('change', repaired)
 }
 

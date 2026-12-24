@@ -95,6 +95,21 @@ test('旧仅商品配置可由显式修复动作恢复为每天购买，且只�
   }
 })
 
+test('恢复为每天购买按当前商品草稿提交，不会买回刚取消的商品', () => {
+  const legacy = ['须臾树脂', '祝圣精华']
+  const currentGoods = mergeSereniteaPurchaseGoods(legacy, ['须臾树脂'])
+
+  assert.deepEqual(currentGoods, ['须臾树脂'])
+  assert.deepEqual(repairSereniteaPurchaseAsDaily(legacy, currentGoods), [
+    '每天重复',
+    '须臾树脂',
+  ])
+  // 草稿把所有商品都取消了，修复动作只能落为不购买，不能回退到旧两项。
+  assert.deepEqual(repairSereniteaPurchaseAsDaily(legacy, []), [])
+  // 非「缺日期」的原始配置不因传入草稿而变成可修复。
+  assert.equal(repairSereniteaPurchaseAsDaily(['每天重复', ...legacy], currentGoods), null)
+})
+
 test('非法形状被标记，缺少有效日期时绝不会拼出消费配置', () => {
   const cases = [
     [null, 'invalid_shape'],
